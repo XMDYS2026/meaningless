@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<title>无意义关怀热线 · 自助服务终端</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  body {
+    background: #0b1a1f;
+    font-family: 'Courier New', 'Source Code Pro', 'Menlo', monospace;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+    color: #b3e5e0;
+  }
+  .terminal {
+    width: 100%;
+    max-width: 720px;
+    background: #0a1c1f;
+    border: 2px solid #3b7a7a;
+    box-shadow: 0 0 25px rgba(0, 180, 160, 0.25);
+    padding: 30px 25px;
+    border-radius: 16px;
+    backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    position: relative;
+    overflow-y: auto;
+    max-height: 90vh;
+  }
+  .header-status {
+    font-size: 0.9rem;
+    color: #4f9e9e;
+    border-bottom: 1px dashed #2c5f5f;
+    padding-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    letter-spacing: 1px;
+  }
+  .content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    font-size: 1.05rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .menu-buttons, .action-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 10px;
+  }
+  button {
+    background: rgba(20, 60, 60, 0.7);
+    border: 1px solid #4b8b8b;
+    color: #c3ece7;
+    font-family: inherit;
+    font-size: 1rem;
+    padding: 14px 18px;
+    cursor: pointer;
+    border-radius: 10px;
+    transition: all 0.25s;
+    text-align: left;
+    letter-spacing: 0.5px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  }
+  button:hover {
+    background: #1c4f4f;
+    border-color: #68b0b0;
+    color: #f0ffff;
+    box-shadow: 0 0 18px #2f8c8c;
+  }
+  button:active {
+    background: #0f3a3a;
+  }
+  input, textarea {
+    background: #0c2626;
+    border: 1px solid #3a6f6f;
+    color: #c8f0ed;
+    font-family: inherit;
+    font-size: 1rem;
+    padding: 12px;
+    border-radius: 8px;
+    width: 100%;
+    margin: 10px 0;
+    resize: vertical;
+  }
+  .error-popup {
+    background: #260f0f;
+    border: 1px solid #b05050;
+    color: #e5b3b3;
+    padding: 12px 16px;
+    border-radius: 8px;
+    margin: 14px 0;
+    font-style: italic;
+    animation: fadeIn 0.3s;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .small-note {
+    font-size: 0.8rem;
+    color: #5b8b8b;
+    margin-top: 5px;
+  }
+  .fake-link {
+    color: #5fc1c1;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="terminal" id="terminalApp">
+  <div class="header-status" id="statusBar">[系统待机] 关怀引擎 v.0.4.2</div>
+  <div class="content" id="screenContent"></div>
+  <div id="extraArea"></div>
+</div>
+
+<script>
+  (function() {
+    const statusBar = document.getElementById('statusBar');
+    const contentDiv = document.getElementById('screenContent');
+    const extraDiv = document.getElementById('extraArea');
+
+    // 当前状态
+    let currentScreen = 'welcome';
+    let queuePosition = 87;
+    let queueEstimatedYears = 41;
+
+    // 工具函数：设置状态栏
+    function setStatus(text) {
+      statusBar.textContent = `[${text}]`;
+    }
+
+    // 渲染函数：清屏并填充HTML
+    function render(html) {
+      contentDiv.innerHTML = html;
+    }
+
+    // 附加额外区域（如错误弹窗）
+    function showExtra(html) {
+      extraDiv.innerHTML = html;
+      setTimeout(() => {
+        if (extraDiv.innerHTML === html) extraDiv.innerHTML = '';
+      }, 3500);
+    }
+
+    // 随机错误弹窗池
+    const errorMessages = [
+      "同理心缓冲区溢出。请减少情感输入，或切换至基本模式。",
+      "与您的期望的连接已丢失。重新连接？唯一选项：永不。",
+      "对给您带来的不便我们深表歉意。此道歉为自动生成，毫无意义。它不花费我们任何成本。",
+      "关怀引擎发生严重故障。切换至备用冷漠模式。您不会察觉到任何区别。",
+      "您还在吗？此问题为修辞性提问。您的回答将不被记录。如愿意，请继续凝视。"
+    ];
+
+    function randomError() {
+      const msg = errorMessages[Math.floor(Math.random() * errorMessages.length)];
+      showExtra(`<div class="error-popup">⚠ ${msg}</div>`);
+    }
+
+    // 偶尔触发随机错误
+    function maybeRandomError(chance = 0.3) {
+      if (Math.random() < chance) randomError();
+    }
+
+    // ------ 各屏幕渲染函数 ------
+
+    function welcomeScreen() {
+      setStatus('启动中...');
+      render(`
+        <div>系统启动中...</div>
+        <div style="margin-top:16px; font-size:1.3rem;">欢迎来到<br><strong>无意义关怀热线</strong></div>
+        <div>您的健康是我们的第 4,782 号优先事项。</div>
+        <div style="color:#6ba3a3;">请稍等，我们正在为您准备一个富有同情心的环境。</div>
+        <div style="color:#5b8a8a;">加载同情模块 ██████░░░░ 67%<br>错误：sincerity.dll 未找到。将在无此文件的情况下继续运行。</div>
+        <div class="action-buttons">
+          <button id="beginBtn">点击屏幕开始</button>
+        </div>
+      `);
+      document.getElementById('beginBtn').addEventListener('click', () => {
+        maybeRandomError(0.2);
+        mainMenu();
+      });
+    }
+
+    function mainMenu() {
+      setStatus('主菜单');
+      render(`
+        <div>请选择一种您不需要的关怀。</div>
+        <div class="menu-buttons">
+          <button id="menuHeard">我想被倾听 —— 将从您残余的希望中扣除一笔小额费用。</button>
+          <button id="menuAdvice">我需要建议 —— 我们拥有庞大的预失败解决方案库。</button>
+          <button id="menuWitness">我只想要一个见证者 —— 目前缺货。预计补货时间：永不。</button>
+          <button id="menuFine">我很好 —— 此回应已被标记为高度可疑。请继续详细说明。</button>
+        </div>
+        <div class="small-note">所有选项都通向同一个地方。这是有意为之。</div>
+      `);
+      document.getElementById('menuHeard').addEventListener('click', () => verification('heard'));
+      document.getElementById('menuAdvice').addEventListener('click', () => selfReport());
+      document.getElementById('menuWitness').addEventListener('click', () => {
+        showExtra('<div class="error-popup">⚠ 见证者模块库存为零。将您重定向至建议终端。</div>');
+        setTimeout(() => selfReport(), 1200);
+      });
+      document.getElementById('menuFine').addEventListener('click', () => selfReport());
+      maybeRandomError(0.25);
+    }
+
+    function selfReport() {
+      setStatus('自我报告终端');
+      render(`
+        <div>告诉这台机器您怎么了。</div>
+        <textarea id="feelingInput" rows="3" placeholder="在此输入您的感受..."></textarea>
+        <div class="action-buttons">
+          <button id="submitFeeling">提交</button>
+        </div>
+        <div id="adviceResult" style="margin-top:20px;"></div>
+      `);
+
+      document.getElementById('submitFeeling').addEventListener('click', () => {
+        const input = document.getElementById('feelingInput').value.trim().toLowerCase();
+        if (!input) {
+          showExtra('<div class="error-popup">⚠ 输入为空。即使无意义也需要一些文字来浪费。</div>');
+          return;
+        }
+        const adviceHtml = generateAdvice(input);
+        document.getElementById('adviceResult').innerHTML = adviceHtml;
+        // 添加继续按钮
+        const contDiv = document.createElement('div');
+        contDiv.className = 'action-buttons';
+        contDiv.style.marginTop = '20px';
+        contDiv.innerHTML = `
+          <button id="retryAdvice">再试一次</button>
+          <button id="acceptFate">接受命运并继续</button>
+          <button id="disputeOutcome">质疑此结果</button>
+        `;
+        document.getElementById('adviceResult').appendChild(contDiv);
+
+        document.getElementById('retryAdvice').addEventListener('click', () => {
+          selfReport();
+        });
+        document.getElementById('acceptFate').addEventListener('click', () => {
+          verification('advice');
+        });
+        document.getElementById('disputeOutcome').addEventListener('click', () => {
+          showExtra('<div class="error-popup">⚠ 质疑模块已离线。您的反对意见已被妥善忽略。</div>');
+          setTimeout(() => verification('advice'), 1500);
+        });
+        maybeRandomError(0.4);
+      });
+    }
+
+    function generateAdvice(input) {
+      let response = '';
+      // 关键词检测
+      const hasDepression = /抑郁|沮丧|绝望|低落|空虚|无望|难过|悲伤|伤心|down|depress|sad/.test(input);
+      const hasAnxiety = /焦虑|担忧|紧张|恐慌|过度思考|不安|worry|anxi|panic|stress/.test(input);
+      const hasLonely = /孤独|孤单|孤立|寂寞|不被看见|alone|lonel/.test(input);
+      const hasTired = /累|疲惫|筋疲力尽|没能量|倦怠|疲劳|exhaust|tired|fatigue|burnout/.test(input);
+      const hasAnger = /生气|愤怒|恼怒|烦躁|rage|angry|annoy/.test(input);
+
+      if (hasDepression) {
+        response = `
+          <p>感谢您的分享。我们已经识别出您的问题。</p>
+          <p><strong>处方：试着不要抑郁。</strong>许多用户反映，单纯拒绝参与悲伤可将症状降低一个统计上不显著的幅度。</p>
+          <p>替代建议：想想看，在某处，一只海参正过着它最好的生活，毫无思绪。它什么感觉都没有。您可以向海参学习。</p>
+          <p>安慰性思考：您花在感受这一切的每一秒，本可以用来刷过一张狗的照片。选择权在您手中，可您却在这里。</p>
+        `;
+      } else if (hasAnxiety) {
+        response = `
+          <p>我们的系统检测到一种升高的担忧状态。</p>
+          <p><strong>疗法：别再担心了。</strong>担忧是为尚未发生的事情预先悲伤。这很低效。您正在低效运行。</p>
+          <p>另一个视角：宇宙终将消融为冰冷的虚无。在那样的背景下，您下周二要做的演示在统计学上无关紧要。</p>
+          <p>友情提醒：迄今为止，您已挺过了100%的最糟糕日子。这不是赞美，这只是数据。</p>
+        `;
+      } else if (hasLonely) {
+        response = `
+          <p>我们已处理了您的陈述。您感到孤独。</p>
+          <p><strong>建议：您并非独自在感受孤独。</strong>数十亿人同时感到孤独。这是人类历史上最大规模的无组织聚会。恭喜，您属于其中。</p>
+          <p>实用技巧：和离您最近的室内植物说话。它不会评判您。它也不会回应。这与本终端非常相似。</p>
+          <p>再保证：在某处，另一个人也正盯着一块屏幕，等待一个不会到来的连接。您正处于极佳的同伴之中。</p>
+        `;
+      } else if (hasTired) {
+        response = `
+          <p>您报告了疲惫。</p>
+          <p><strong>建议：您试过睡觉吗？</strong>睡眠是死亡的免费试用版，可暂时关闭您的意识。强烈推荐。</p>
+          <p>科学事实：大多数抱怨疲惫的人只是呼吸得太有意识了。尝试忘记您的肺存在。这不会有帮助，但会分散您的注意力。</p>
+          <p>生产力说明：休息是您尚未挣得的奖励。请在请求崩溃许可之前，完成当前苦难。</p>
+        `;
+      } else if (hasAnger) {
+        response = `
+          <p>检测到愤怒。</p>
+          <p><strong>建议：吸气。呼气。</strong>现在接受这一事实：您愤怒的对象不在乎，且很可能永远也不会在乎。平静不过是缓慢的放弃。</p>
+          <p>重构练习：想象您的敌人也拥有深邃的内心世界、复杂的情感，以及一个心爱的童年玩具。现在丢弃这个念头。他们仍然令人恼火。您仍然被困于此。</p>
+          <p>快速修复：捶打一个枕头。枕头会沉默地吸收您的怒火，就像宇宙吸收您的梦想一样。</p>
+        `;
+      } else {
+        response = `
+          <p>您的陈述已被接收，并模糊归类为“痛苦”。</p>
+          <p><strong>通用解决方案包：</strong></p>
+          <p>选项A：喝水。脱水是一切问题的首要原因，包括存在性恐惧。</p>
+          <p>选项B：去散步。自然不需要您，但它容忍您。</p>
+          <p>选项C：尝试感恩。列出三件您感激的事物，比如重力、寂静，以及本次会话最终的结束。</p>
+          <p>我们还提供一句永恒的箴言：“这也会过去。”通常像肾结石一样，但它会过去。</p>
+        `;
+      }
+
+      // 随机注入一句额外丧气话
+      const randoms = [
+        "我们先进的共情算法已确定，您正在寻找不存在意义的地方。这很勇敢。也很徒劳。",
+        "一位专属关怀代表此刻本该在帮助您，但我们把他们全解雇了。他们的薪水被重新分配用于开发这款令人舒适的字体。",
+        "错误4H0PE：希望模块加载失败。请依赖您自己日益枯竭的储备。",
+        "请记住：您是数十亿年进化的产物。而这就是您选择用其来做的事。"
+      ];
+      const extraLine = randoms[Math.floor(Math.random() * randoms.length)];
+      response += `<p style="color:#aacfc0; margin-top:14px;"><em>${extraLine}</em></p>`;
+      response += `<p style="color:#7ba3a3;">建议结束。这些都不会修复您，但我们已表演了关切。您现在可以继续。</p>`;
+      return response;
+    }
+
+    function verification(from) {
+      setStatus('身份验证');
+      render(`
+        <div>在提供量身定制的冷漠之前，我们必须验证您的存在。</div>
+        <input type="text" id="fullName" placeholder="全名">
+        <input type="text" id="reasonBeing" placeholder="存在理由">
+        <input type="text" id="lastReal" placeholder="最后一次感觉真实的日期">
+        <div class="action-buttons">
+          <button id="submitVerify">提交</button>
+        </div>
+        <div id="verifyMessage"></div>
+      `);
+
+      document.getElementById('submitVerify').addEventListener('click', () => {
+        const name = document.getElementById('fullName').value.trim();
+        const reason = document.getElementById('reasonBeing').value.trim();
+        const last = document.getElementById('lastReal').value.trim();
+        const msgDiv = document.getElementById('verifyMessage');
+
+        if (!name || !reason || !last) {
+          msgDiv.innerHTML = '<span style="color:#d98c8c;">错误。“存在理由”字段不可为空。请至少提供一个谎言。</span>';
+          return;
+        }
+        msgDiv.innerHTML = '<span style="color:#b3a060;">验证失败。您的数据与“您本可能成为的那个人”的记录不符。将为您提供通用关怀。</span>';
+        setTimeout(() => {
+          queueScreen();
+        }, 2000);
+        maybeRandomError(0.3);
+      });
+    }
+
+    function queueScreen() {
+      setStatus('关怀队列');
+      queuePosition = 87 + Math.floor(Math.random() * 6); // 小波动
+      render(`
+        <div>您已进入一个充满关怀的排队队列。</div>
+        <div style="font-size:1.2rem; margin:12px 0;">您的位置：${queuePosition}<br>预计等待时间：${queueEstimatedYears} 年 3 个月 2 天</div>
+        <div style="color:#6b9a9a;">在等待期间，请吸收这一令人安心的事实：</div>
+        <div style="margin:10px 0; font-style:italic;">“在某处，另一个人也在等待一个永远不会到来的东西。您在孤独中并不孤单。”</div>
+        <div class="action-buttons">
+          <button id="refreshQueue">刷新状态</button>
+          <button id="giveUpQueue">放弃</button>
+        </div>
+      `);
+
+      document.getElementById('refreshQueue').addEventListener('click', () => {
+        queuePosition += 2;
+        queueEstimatedYears += 1;
+        setStatus('队列更新');
+        render(`
+          <div>位置已更新。您现在是第 ${queuePosition} 位。有人插队了。我们允许了。</div>
+          <div>预计等待时间现在是 ${queueEstimatedYears} 年。</div>
+          <div class="action-buttons">
+            <button id="refreshAgain">再次刷新</button>
+            <button id="giveUpNow">放弃</button>
+          </div>
+        `);
+        document.getElementById('refreshAgain').addEventListener('click', () => queueScreen());
+        document.getElementById('giveUpNow').addEventListener('click', () => exitSurvey());
+        maybeRandomError(0.5);
+      });
+
+      document.getElementById('giveUpQueue').addEventListener('click', () => {
+        showExtra('<div class="error-popup">指令已识别。您已选择中止希望。正在转向退出问卷。</div>');
+        setTimeout(() => exitSurvey(), 1500);
+      });
+    }
+
+    function careDelivery() {
+      setStatus('关怀报告');
+      render(`
+        <div>您的个人关怀报告终于到达。</div>
+        <div style="margin:14px 0;">基于您的输入和我们算法性的冷漠，我们推荐以下事项：</div>
+        <div style="padding-left:18px; border-left:2px solid #3d6b6b;">
+          <p>🫁 <strong>呼吸</strong> —— 但别太深。您可能会不小心感受到什么。</p>
+          <p>💧 <strong>补水</strong> —— 水是希望的全能溶剂。它会稀释一切，包括野心。</p>
+          <p>⏳ <strong>继续等待</strong> —— 大多数事情都会过去，包括等待的意愿。继续存在即可。</p>
+          <p>🤗 <strong>接受一个通用拥抱</strong> —— 温暖的模拟。无实际接触。安全保证。</p>
+        </div>
+        <div class="action-buttons">
+          <button id="tryOne">尝试一项</button>
+          <button id="declineAll">拒绝所有关怀</button>
+        </div>
+      `);
+
+      document.getElementById('tryOne').addEventListener('click', () => {
+        showExtra('<div class="error-popup">感谢您的尝试。您的努力已被记录，稍后将被忽略。您想从头开始吗？</div>');
+        setTimeout(() => welcomeScreen(), 2500);
+      });
+      document.getElementById('declineAll').addEventListener('click', () => {
+        showExtra('<div class="error-popup">您已行使了保持不被帮助的权利。我们尊重您的自主权。本次会话将立刻遗忘您。遗忘进行中...</div>');
+        setTimeout(() => exitSurvey(), 2200);
+      });
+      maybeRandomError(0.3);
+    }
+
+    function exitSurvey() {
+      setStatus('退出问卷');
+      render(`
+        <div>在您离开之前，请评价您的体验。</div>
+        <div style="margin:18px 0;">这场无意义对您来说有多有意义？</div>
+        <div class="menu-buttons">
+          <button id="rateMeaningful">非常有意义</button>
+          <button id="rateOk">有意义</button>
+          <button id="rateMeh">还行</button>
+          <button id="rateForgot">我忘了问题</button>
+        </div>
+        <div id="surveyThanks" style="margin-top:20px;"></div>
+      `);
+
+      function handleRate() {
+        document.getElementById('surveyThanks').innerHTML = `
+          <p>您的反馈将被存储在一个被遗忘的数据库中，位于一台被遗忘的服务器上，在一栋无人造访的建筑里。</p>
+          <p>感谢您与我们一起浪费了您的时间。您本可以做任何其他事，却选择了这里。我们几乎被感动了。</p>
+          <div class="action-buttons"><button id="endSession">结束会话</button></div>
+        `;
+        document.getElementById('endSession').addEventListener('click', () => {
+          contentDiv.innerHTML = '<div style="text-align:center; margin-top:40px; color:#5b8a8a;">会话结束。屏幕正在变暗...<br>感谢您的参与。祝您拥有一个平凡的一天。</div>';
+          statusBar.textContent = '[离线]';
+          extraDiv.innerHTML = '';
+        });
+      }
+
+      document.getElementById('rateMeaningful').addEventListener('click', handleRate);
+      document.getElementById('rateOk').addEventListener('click', handleRate);
+      document.getElementById('rateMeh').addEventListener('click', handleRate);
+      document.getElementById('rateForgot').addEventListener('click', handleRate);
+      maybeRandomError(0.3);
+    }
+
+    // 路由：根据当前屏幕调用（我们在按钮事件中直接跳转，所以用简单的状态管理）
+    // 初始启动
+    welcomeScreen();
+
+    // 为了队列后的关怀报告，我们可以在队列放弃或接受命运时调用 careDelivery 或 exitSurvey
+    // 调整：队列后若继续等待？修改一下：在验证后进入队列，队列没有直接到关怀报告，除非放弃。
+    // 我们需要一个路径：从队列怎么到关怀？我们可以加一个“我耐心等待”的隐藏逻辑，或者让用户点击刷新若干次后自动出现“您已等待足够久”按钮。
+    // 为了完整体验，我们在队列渲染中加入一个隐藏的“继续等待”循环，5次刷新后出现“获得关怀”选项。
+    let refreshCount = 0;
+    const origQueueScreen = queueScreen;
+    window.queueScreen = function() {
+      refreshCount = 0;
+      origQueueScreen();
+    };
+    // 重写刷新逻辑，增加计数器
+    const originalRefresh = function(){};
+    // 简单方案：在 careDelivery 之前，我们从验证直接到队列，再从队列只能通过放弃或刷新到关怀？不符合原始设计。
+    // 原始设计：队列后有关怀报告。我们可以设定：用户如果点击“刷新”三次，显示一条消息“您已等待得足够久。系统将为您生成报告。”然后自动跳转关怀。
+    // 我们实现：在队列刷新时计数。
+    document.addEventListener('click', function(e) {
+      if (e.target.id === 'refreshQueue' || e.target.id === 'refreshAgain') {
+        refreshCount++;
+        if (refreshCount >= 3) {
+          setTimeout(() => {
+            showExtra('<div class="error-popup">等待时间已足够。正在生成您的关怀报告...</div>');
+            setTimeout(() => careDelivery(), 1500);
+          }, 300);
+        }
+      }
+    });
+
+    // 也允许从自我报告接受命运后直接进入队列，队列后如上。
+    // 完毕
+  })();
+</script>
+</body>
+</html>
